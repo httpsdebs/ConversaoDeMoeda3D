@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#08090C">
+<title>Câmbio 3D — Terminal Quântico</title>
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<main class="terminal" data-layout="single">
+  <div class="stage" id="market-stage" aria-describedby="stage-guide" tabindex="0" role="region" aria-label="Superfície do mercado"></div>
+  <div id="market-chart" class="analytical" hidden>
+    <canvas aria-hidden="true"></canvas>
+    <div class="chart-input" id="chart-input" tabindex="0" role="region" aria-label="Gráfico analítico. Use as setas para consultar preços."></div>
+    <div class="tooltip" id="chart-tooltip" aria-hidden="true" hidden></div>
+    <span id="chart-announcement" class="sr-only" aria-live="polite"></span>
+  </div>
+  <div class="tooltip mesh-tooltip" id="mesh-tooltip" aria-hidden="true" hidden></div>
+  <div class="analytical-scale" id="analytical-scale" aria-hidden="true" hidden></div>
+  <div class="stage-veil" aria-hidden="true"></div>
+  <header class="mast">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="9"/><path d="M9 28 20 9l11 19H9Z M14 22h12 M20 14v14"/><circle cx="20" cy="28" r="2.1"/></svg>
+      <div><strong>CÂMBIO<span> / 3D</span></strong><small>Terminal Quântico</small></div>
+    </div>
+    <div class="mast-actions">
+      <span class="market-status" id="market-status"><i aria-hidden="true"></i><span>Consultando mercado</span></span>
+      <button class="hardware inspector-trigger" id="open-inspector" type="button" aria-haspopup="dialog" aria-controls="history">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M14 5v14m3-10h2m-2 4h2"/></svg><span>Inspetor</span>
+      </button>
+      <button class="hardware architecture-trigger" id="open-architecture" type="button" aria-haspopup="dialog" aria-controls="architecture">Arquitetura</button>
+    </div>
+  </header>
+  <div class="view-controls" id="market-controls">
+    <div class="segment" id="period-control" role="group" aria-label="Período">
+      <button data-period="24" aria-pressed="false">24h</button>
+      <button data-period="7" aria-pressed="false">7d</button>
+      <button data-period="30" aria-pressed="true">30d</button>
+    </div>
+    <div class="segment" id="camera-control" role="group" aria-label="Câmera">
+      <button data-camera="perspective" aria-pressed="true">Perspectiva</button>
+      <button data-camera="top" aria-pressed="false">Superior</button>
+    </div>
+  </div>
+  <div class="workspace" id="workspace">
+    <section class="converter" id="converter" aria-labelledby="converter-title" hidden>
+      <div class="conversion-stage" id="conversion-stage" aria-hidden="true">
+        <div class="exchange-label from"><span id="scene-from-symbol"></span><small id="scene-from-code"></small></div>
+        <div class="exchange-label to"><span id="scene-to-symbol"></span><small id="scene-to-code"></small></div>
+      </div>
+      <h1 id="converter-title" class="sr-only" tabindex="-1">Converter</h1>
+      <div id="converter-fields"></div>
+    </section>
+  </div>
+  <p class="compare-summary" id="compare-summary" hidden><span id="summary-cross">—</span><span id="summary-difference">—</span></p>
+  <div class="stage-tools" id="stage-tools">
+    <button class="hardware pin-readout" id="pin-readout" type="button" aria-label="Limpar ponto fixado" hidden><span class="pin-label"></span><span aria-hidden="true">×</span></button>
+    <button class="text-control" id="reset-stage" type="button">Restaurar vista</button>
+  </div>
+  <p class="stage-guide" id="stage-guide"><span id="stage-reading">Tempo → · Altura da linha = cotação · Relevo = volatilidade</span><span id="stage-gesture">Arraste para orbitar ou toque na superfície para fixar uma cotação.</span></p>
+  <nav class="command-dock" aria-label="Modos do Terminal Quântico">
+    <button type="button" data-mode="market" aria-pressed="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 4-8 4 4 4-7 6 11M3 20h18"/></svg><span>Mercado</span>
+    </button>
+    <button type="button" data-mode="compare" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7c7 0 7 10 13 10h5M3 17c7 0 7-10 13-10h5"/></svg><span>Comparar</span>
+    </button>
+    <button type="button" data-mode="converter" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg><span>Converter</span>
+    </button>
+  </nav>
+  <footer class="ticker" aria-label="Cotações e variações">
+    <div id="ticker-track" class="ticker-track"></div>
+    <button id="ticker-toggle" type="button" aria-pressed="false" aria-label="Pausar ticker">Ⅱ</button>
+  </footer>
+</main>
+<template id="pane-template">
+  <section class="pane">
+    <div class="quote">
+      <p class="eyebrow" data-part="context">Cotação em reais</p>
+      <div class="pair-line"><h2 data-part="pair"></h2><span class="symbol" data-part="symbol" aria-hidden="true"></span></div>
+      <div class="quote-line"><strong class="price" data-part="price">—</strong><span class="change" data-part="change">—</span></div>
+      <p class="provenance" data-part="quote-source"></p>
+      <div class="selector" data-part="currencies" role="group" aria-label="Moeda"></div>
+      <p class="series-source" data-part="series-source"></p>
+      <button class="text-control pane-inspector" data-part="history" type="button" aria-haspopup="dialog">Ver série <span aria-hidden="true">↗</span></button>
+    </div>
+    <details class="quick-converter" data-part="quick-converter" hidden>
+      <summary class="hardware"><span aria-hidden="true">⇄</span> Conversão rápida</summary>
+      <div class="quick-popover">
+        <div data-part="quick-fields"></div>
+        <button type="button" class="text-control" data-part="open-converter">Abrir Converter ↗</button>
+      </div>
+    </details>
+  </section>
+</template>
+<template id="conversion-form">
+  <div class="conversion-form">
+    <div class="conversion-origin">
+      <div class="editing-line">
+        <span data-conv="amount-symbol" aria-hidden="true"></span>
+        <div class="editing-amount" data-conv="amount" contenteditable="plaintext-only" inputmode="decimal" role="textbox" aria-label="Valor de origem" spellcheck="false">100</div>
+      </div>
+      <div class="increments" role="group" aria-label="Ajustar valor">
+        <button data-increment="100" type="button">+100</button><button data-increment="1000" type="button">+1.000</button><button data-increment="max" type="button" title="Limite da simulação equivalente a um milhão de reais">Max</button>
+      </div>
+      <div class="currency-menu" data-conv="from"></div>
+    </div>
+    <button class="swap" type="button" data-conv="swap" aria-label="Inverter origem e destino" title="Inverter origem e destino">⇄</button>
+    <div class="conversion-result">
+      <output data-conv="result" aria-live="polite" aria-label="Valor estimado a receber">—</output>
+      <p class="conversion-rate" data-conv="rate">—</p>
+      <button class="text-control spread-trigger" data-conv="spread" type="button" aria-haspopup="dialog" aria-controls="history" hidden></button>
+      <div class="currency-menu" data-conv="to"></div>
+    </div>
+    <div class="regimes" data-conv="operation" role="group" aria-label="Regime de conversão">
+      <button data-regime="commercial" type="button">Comercial</button>
+      <button data-regime="travel" type="button">Turismo +IOF</button>
+      <button data-regime="crypto" type="button">Cripto</button>
+    </div>
+    <p class="conversion-source" data-conv="source"></p>
+  </div>
+</template>
+<dialog id="history" class="inspector" aria-labelledby="history-title">
+  <div class="drawer-head">
+    <div><p class="eyebrow">Terminal Quântico</p><h2 id="history-title">Inspetor</h2></div>
+    <form method="dialog"><button class="hardware" aria-label="Fechar inspetor" type="submit" autofocus>×</button></form>
+  </div>
+  <div class="inspector-body">
+    <section id="comparison" class="inspector-section" hidden>
+      <h3>Comparação</h3>
+      <dl class="comparison-stats">
+        <div><dt>Taxa cruzada <span class="term-help"><button type="button" aria-label="Ajuda sobre taxa cruzada" aria-describedby="cross-help">?</button><span id="cross-help" role="tooltip">Mostra quanto de uma moeda equivale a uma unidade da outra, usando as cotações em reais.</span></span></dt><dd id="cross-rate">—</dd></div>
+        <div><dt>Diferencial (p.p.) <span class="term-help"><button type="button" aria-label="Ajuda sobre diferencial" aria-describedby="difference-help">?</button><span id="difference-help" role="tooltip">Mostra quantos pontos percentuais separam as variações das duas moedas no período.</span></span></dt><dd id="difference">—</dd></div>
+        <div><dt>Correlação de Pearson (<i>r</i>) <span class="term-help"><button type="button" aria-label="Ajuda sobre correlação de Pearson" aria-describedby="correlation-help">?</button><span id="correlation-help" role="tooltip">O valor indica se as cotações tendem a variar juntas (+1), em sentidos opostos (−1) ou com pouca relação linear (perto de zero).</span></span></dt><dd id="correlation">—</dd></div>
+      </dl>
+      <p id="comparison-detail"></p>
+    </section>
+    <section id="inspector-market" class="inspector-section">
+      <h3>Série histórica</h3>
+      <div class="segment" id="inspector-side" role="group" aria-label="Série da comparação" hidden>
+        <button type="button" data-side="0">Esquerda</button><button type="button" data-side="1">Direita</button>
+      </div>
+      <p id="history-meta"></p>
+      <dl class="comparison-stats">
+        <div><dt>Máxima de compra</dt><dd id="history-high">—</dd></div>
+        <div><dt>Mínima de compra</dt><dd id="history-low">—</dd></div>
+        <div><dt>Volatilidade</dt><dd id="history-volatility">—</dd></div>
+        <div><dt>Spread <span class="term-help"><button type="button" aria-label="Ajuda sobre spread de mercado" aria-describedby="market-spread-help">?</button><span id="market-spread-help" role="tooltip">É a diferença entre o preço de venda e o de compra da moeda.</span></span></dt><dd id="history-spread">—</dd></div>
+      </dl>
+      <p>Referência oficial disponível: PTAX <span class="term-help"><button type="button" aria-label="Ajuda sobre PTAX" aria-describedby="ptax-help">?</button><span id="ptax-help" role="tooltip">É a taxa de câmbio de referência publicada pelo Banco Central do Brasil.</span></span></p>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Tabela histórica">
+        <table><caption id="caption" class="sr-only">Histórico de cotação em reais</caption>
+          <thead><tr><th scope="col">Data e hora (Brasília)</th><th scope="col">Compra</th><th scope="col">Venda</th><th scope="col">Máxima</th><th scope="col">Mínima</th><th scope="col">Variação</th><th scope="col">Spread</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+    <section id="inspector-converter" class="inspector-section" hidden>
+      <h3>Custos da conversão</h3>
+      <dl class="comparison-stats">
+        <div><dt>Taxa unitária comercial</dt><dd id="detail-rate">—</dd></div>
+        <div><dt>VET estimado <span class="term-help"><button type="button" aria-label="Ajuda sobre VET" aria-describedby="vet-help">?</button><span id="vet-help" role="tooltip">O Valor Efetivo Total mostra quanto você paga na moeda de origem por unidade recebida, com os custos da simulação.</span></span></dt><dd id="detail-vet">—</dd></div>
+        <div><dt>Spread aplicado <span class="term-help"><button type="button" aria-label="Ajuda sobre spread aplicado" aria-describedby="conversion-spread-help">?</button><span id="conversion-spread-help" role="tooltip">É o percentual de custo simulado que reduz o valor recebido na conversão.</span></span></dt><dd id="detail-spread">—</dd></div>
+        <div><dt>IOF simulado</dt><dd id="detail-iof">—</dd></div>
+      </dl>
+      <div class="fee-control" id="fee-control" role="group" aria-label="Ajustar spread simulado" tabindex="-1" hidden>
+        <button type="button" class="hardware" id="fee-down" aria-label="Reduzir spread em meio ponto percentual">−</button>
+        <span id="fee-value" aria-live="polite">2,00%</span>
+        <button type="button" class="hardware" id="fee-up" aria-label="Aumentar spread em meio ponto percentual">+</button>
+      </div>
+      <p id="operation-note"></p>
+      <div id="conversion-history">
+        <h3>Histórico da conversão</h3>
+        <dl class="comparison-stats">
+          <div><dt>Há 7 dias</dt><dd id="detail-week">—</dd><small id="detail-week-date"></small><small id="detail-week-cost"></small></div>
+          <div><dt>Há 30 dias</dt><dd id="detail-month">—</dd><small id="detail-month-date"></small><small id="detail-month-cost"></small></div>
+        </dl>
+      </div>
+    </section>
+    <p class="shortcut-guide"><kbd>1</kbd> USD <kbd>2</kbd> EUR <kbd>3</kbd> GBP <kbd>4</kbd> JPY <kbd>5</kbd> BTC</p>
+  </div>
+</dialog>
+<dialog id="architecture" class="inspector architecture" aria-labelledby="architecture-title">
+  <div class="drawer-head">
+    <div><p class="eyebrow">Câmbio 3D</p><h2 id="architecture-title">Arquitetura</h2></div>
+    <form method="dialog"><button class="hardware" aria-label="Fechar arquitetura" type="submit" autofocus>×</button></form>
+  </div>
+  <div class="inspector-body">
+    <section class="inspector-section">
+      <h3>Dados e contingência</h3>
+      <p>A AwesomeAPI é consultada a cada 30 segundos para atualizar as cotações. Quando faltam dados, o painel recorre a fechamentos e à PTAX do Banco Central para moedas fiduciárias. O cache local preserva as últimas cotações e séries para consultas sem conexão.</p>
+    </section>
+    <section class="inspector-section">
+      <h3>Análise das séries</h3>
+      <p>A correlação de Pearson compara cotações de compra pareadas por data ou por janelas de 15 minutos. A volatilidade é calculada pelo desvio-padrão dos retornos logarítmicos.</p>
+    </section>
+    <section class="inspector-section">
+      <h3>Renderização</h3>
+      <p>O palco usa WebGL 2 e shaders GLSL próprios. O conversor inicia em WebGL 2 nativo e usa Three.js com shaders próprios quando a biblioteca carrega. Canvas 2D mantém a visualização disponível em dispositivos sem WebGL 2. O código usa ES Modules nativos.</p>
+    </section>
+  </div>
+</dialog>
+</body>
+</html>
