@@ -9,6 +9,10 @@
 Conversor de moedas com uma cena 3D interativa.<br>
 Compare cotações no gráfico e consulte a fonte de cada valor.
 
+## Interação
+
+Abra Converter ou inverta o par para girar as cotações. Arraste horizontalmente a cena de partículas e solte para ver a rotação desacelerar. O movimento não altera o valor calculado.
+
 ## Tecnologias
 
 JavaScript, WebGL2.

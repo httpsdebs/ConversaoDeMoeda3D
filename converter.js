@@ -78,6 +78,28 @@ export function createConverter({main,quick,popover,stage,quotes,sourceName,dail
     };
   }
 
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  let flips=[];
+  function stopFlips(){
+    flips.forEach(animation=>animation.cancel());
+    flips=[];
+  }
+  function flip(host){
+    stopFlips();
+    if(reduced.matches || document.hidden) return;
+    for(const [i,face] of host.querySelectorAll('.conversion-origin,.conversion-result').entries()){
+      const sign=i ? 1 : -1;
+      flips.push(face.animate([
+        {transform:'perspective(800px) rotateY(0deg)'},
+        {transform:'perspective(800px) rotateY('+sign*90+'deg)',opacity:.18,offset:.45},
+        {transform:'perspective(800px) rotateY('+sign*270+'deg)',opacity:.18,offset:.46},
+        {transform:'perspective(800px) rotateY('+sign*360+'deg)'}
+      ],{duration:580,delay:i*55,easing:'ease-in-out'}));
+    }
+  }
+  stage.addEventListener('spin',()=>flip(main));
+  reduced.addEventListener('change',stopFlips);
+  document.addEventListener('visibilitychange',stopFlips);
   function mount(element,compact) {
     const form=template.content.firstElementChild.cloneNode(true);
     const fields=Object.fromEntries([...form.querySelectorAll('[data-conv]')].map(node => [node.dataset.conv,node]));
@@ -113,6 +135,8 @@ export function createConverter({main,quick,popover,stage,quotes,sourceName,dail
     }
     fields.spread.addEventListener('click',event => openSpread(event.currentTarget));
     fields.swap.addEventListener('click',() => {
+      flip(element);
+      scene?.impulse(-22);
       const changed=state.from !== state.to;
       [state.from,state.to]=[state.to,state.from];
       if (changed) {
@@ -255,8 +279,10 @@ export function createConverter({main,quick,popover,stage,quotes,sourceName,dail
       if (visible) {
         scene ??= createExchangeScene(stage);
         scene.setActive(true);
+        scene.impulse(21);
+        flip(main);
         refreshHistory();
-      } else scene?.setActive(false);
+      } else {stopFlips();scene?.setActive(false);}
     },
     selectShortcut(code) { choose(shortcutSide,code); },
     update() { render(); },

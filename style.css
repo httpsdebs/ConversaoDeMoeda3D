@@ -187,6 +187,7 @@ svg {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.55;stro
 
 .converter {position:absolute;inset:0}
 .conversion-stage {
+  pointer-events:auto;touch-action:pan-y;cursor:grab;user-select:none;
   background:radial-gradient(ellipse at 24% 50%,color-mix(in srgb,var(--from-color,#c0f45b) 10%,transparent),transparent 41%),
     radial-gradient(ellipse at 76% 50%,color-mix(in srgb,var(--to-color,#00f0ff) 10%,transparent),transparent 41%),
     radial-gradient(ellipse at 50% 53%,#1a1c23,transparent 64%),#08090c;

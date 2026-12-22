@@ -492,8 +492,22 @@ function refreshVisible() {
   for (const pane of activePanes()) refreshSeries(pane.code,period);
 }
 
-let cycles = 0;
-async function poll() {
+let cycles = 0, pollTimer, polling=false;
+document.addEventListener('visibilitychange',()=>{
+  clearTimeout(pollTimer);
+  if (!document.hidden && !polling) poll();
+});
+async function poll(){
+  if(document.hidden || polling) return;
+  polling=true;
+  const start=Date.now();
+  try { await pollOnce(); }
+  finally {
+    polling=false;
+    if(!document.hidden) pollTimer=setTimeout(poll,Math.max(0,30000-(Date.now()-start)));
+  }
+}
+async function pollOnce() {
   const started = Date.now();
   const market = await latest().catch(() => ({}));
   const missing = [];
@@ -535,7 +549,7 @@ async function poll() {
       if (period === 24 || cycles%10 === 0 || entry.source !== 'market' || entry.stale) refreshSeries(pane.code,period);
     }
   }
-  setTimeout(poll,Math.max(0,30000-(Date.now()-started)));
+
 }
 
 renderTicker();

@@ -7,6 +7,7 @@ layout(location=0) in vec4 position;
 uniform vec2 uScreen;
 uniform float uTime;
 uniform float uFlow;
+uniform float uAngle;
 uniform float uAmount;
 uniform float uMove;
 uniform float uSwap;
@@ -36,7 +37,7 @@ void main() {
     float tube = .123 + uAmount*.032 + pulse;
     p = vec3((major+tube*cos(b))*cos(a),(major+tube*cos(b))*sin(a),tube*sin(b));
     vec3 normal = vec3(cos(b)*cos(a),cos(b)*sin(a),sin(b));
-    mat2 tilt = turn(sideSign*.64 + sin(uTime*.47+side)*.12);
+    mat2 tilt = turn(sideSign*(.64 + uAngle) + sin(uTime*.47+side)*.12);
     mat2 pitch = turn(.29 + sin(uTime*.36+side*2.)*.10);
     p.xz=tilt*p.xz;
     p.yz=pitch*p.yz;
@@ -78,13 +79,16 @@ void main() {
   outputColor=vec4(vColor+core*.26,clamp(vGlow*(halo*.69+core*.52),0.,1.));
 }`;
 
-const uniforms = ['uScreen','uTime','uFlow','uAmount','uMove','uSwap','uIntro','uFrom','uTo'];
+const uniforms = ['uScreen','uTime','uFlow','uAngle','uAmount','uMove','uSwap','uIntro','uFrom','uTo'];
 
 function geometry() {
   const values = [];
+  // Keep point spacing close to the pixel grid on small displays.
+  const compact=matchMedia('(max-width: 600px)').matches;
+  const rings=compact ? 96 : 120, segments=compact ? 23 : 31;
   for (let side=0; side<2; side++) {
-    for (let i=0; i<120; i++) {
-      for (let j=0; j<31; j++) values.push(i/120,j/31,0,side);
+    for (let i=0; i<rings; i++) {
+      for (let j=0; j<segments; j++) values.push(i/rings,j/segments,0,side);
     }
   }
   let seed = 3691;
@@ -94,7 +98,7 @@ function geometry() {
 }
 
 function native(canvas,points) {
-  const gl = canvas.getContext('webgl2',{alpha:true,antialias:true,premultipliedAlpha:false});
+  const gl = canvas.getContext('webgl2',{alpha:true,antialias:false,premultipliedAlpha:false});
   if (!gl) return null;
   const program = shaderProgram(gl,vertex,fragment);
   const vao = buffer(gl,points,4);
@@ -110,7 +114,7 @@ function native(canvas,points) {
       gl.uniform2fv(ids.uScreen,data.uScreen);
       gl.uniform3fv(ids.uFrom,data.uFrom);
       gl.uniform3fv(ids.uTo,data.uTo);
-      for (const name of ['uTime','uFlow','uAmount','uMove','uSwap','uIntro']) gl.uniform1f(ids[name],data[name]);
+      for (const name of ['uTime','uFlow','uAngle','uAmount','uMove','uSwap','uIntro']) gl.uniform1f(ids[name],data[name]);
       gl.bindVertexArray(vao);
       gl.drawArrays(gl.POINTS,0,points.length/4);
     },
@@ -136,7 +140,7 @@ function flat(canvas) {
         for (let i=0; i<15; i++) {
           ctx.beginPath();
           const r=radius*(.54+i/33);
-          ctx.ellipse(x,y,r,r*.62,(side-.5)*.75+Math.sin(data.uTime*.7)*.1,0,Math.PI*2);
+          ctx.ellipse(x,y,r,r*.62,(side-.5)*(.75+data.uAngle)+Math.sin(data.uTime*.7)*.1,0,Math.PI*2);
           ctx.lineWidth = 1+data.uMove*2;
           ctx.strokeStyle = color(hue,.15+i*.045);
           ctx.stroke();
@@ -155,7 +159,7 @@ function flat(canvas) {
 }
 
 function three(T,canvas,points,data) {
-  const renderer = new T.WebGLRenderer({canvas,antialias:true,alpha:true});
+  const renderer = new T.WebGLRenderer({canvas,antialias:false,alpha:true});
   try {
     let failed = false;
     renderer.debug.onShaderError = () => { failed = true; };
@@ -203,12 +207,14 @@ export function createExchangeScene(root) {
   if (!renderer) renderer = flat(canvas);
   root.prepend(canvas);
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const data = {uScreen:[1,1],uTime:0,uFlow:0,uAmount:0,uMove:0,uSwap:-1,uIntro:0,uFrom:[.75,.95,.36],uTo:[0,.95,1]};
+  const data = {uScreen:[1,1],uTime:0,uFlow:0,uAngle:0,uAmount:0,uMove:0,uSwap:-1,uIntro:0,uFrom:[.75,.95,.36],uTo:[0,.95,1]};
   let active=false, frame, previous, previousFrom, previousTo, swapTime=0;
 
   function resize() {
     if (!active) return;
-    const ratio = Math.min(devicePixelRatio,1.7);
+    // Particle edges are softened by the fragment shader, not multisampling.
+    const pixels=Math.max(1,root.clientWidth*root.clientHeight);
+    const ratio=Math.min(devicePixelRatio,1.5,Math.sqrt((root.clientWidth<600 ? 245000 : 520000)/pixels));
     const width = Math.max(1,Math.round(root.clientWidth*ratio)), height = Math.max(1,Math.round(root.clientHeight*ratio));
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width=width;
@@ -218,10 +224,43 @@ export function createExchangeScene(root) {
     renderer.draw(data);
   }
 
+  let velocity=0, drag;
+  function impulse(speed) {
+    if(active && !motion.matches && !document.hidden) {
+      velocity=Math.max(-28,Math.min(28,velocity+speed));
+    }
+  }
+  root.addEventListener('pointerdown',event=>{
+    if (!event.isPrimary || event.button!==0 || motion.matches) return;
+    root.setPointerCapture(event.pointerId);
+    drag={id:event.pointerId,x:event.clientX,time:event.timeStamp};
+    velocity=0;
+  });
+  root.addEventListener('pointermove',event=>{
+    if (event.pointerId!==drag?.id) return;
+    const delta=(event.clientX-drag.x)*8/root.clientWidth;
+    velocity=Math.max(-26,Math.min(26,delta*1000/Math.max(8,event.timeStamp-drag.time)));
+    data.uAngle+=delta;
+    drag.x=event.clientX;
+    drag.time=event.timeStamp;
+  });
+  root.addEventListener('pointerup',event=>{
+    if (event.pointerId!==drag?.id) return;
+    if (event.timeStamp-drag.time>140) velocity=0;
+    drag=undefined;
+    if(Math.abs(velocity)<2) impulse(13);
+    root.dispatchEvent(new Event('spin'));
+  });
+  root.addEventListener('lostpointercapture',()=>{drag=undefined;});
   function loop(now) {
     const delta = previous === undefined ? 0 : Math.min(.05,(now-previous)/1000);
     previous = now;
     data.uTime += delta;
+    if (!drag) {
+      const decay=Math.exp(-3.6*delta);
+      data.uAngle=(data.uAngle+velocity*(1-decay)/3.6)%(2*Math.PI);
+      velocity*=decay;
+    }
     data.uIntro*=Math.exp(-delta*8.5);
     if (data.uSwap >= 0) {
       swapTime += delta/.52;
@@ -235,6 +274,11 @@ export function createExchangeScene(root) {
   function sync() {
     cancelAnimationFrame(frame);
     previous=undefined;
+    if(!active || motion.matches || document.hidden){
+      velocity=0;
+      drag=undefined;
+      if(motion.matches) data.uAngle=0;
+    }
     if (active && !document.hidden && !motion.matches) frame=requestAnimationFrame(loop);
     else if (active) { data.uSwap=-1; data.uIntro=0; renderer.draw(data); }
   }
@@ -256,6 +300,7 @@ export function createExchangeScene(root) {
   document.addEventListener('visibilitychange',sync);
 
   return {
+    impulse,
     setActive(value) {
       if (active === value) return;
       active=value;
